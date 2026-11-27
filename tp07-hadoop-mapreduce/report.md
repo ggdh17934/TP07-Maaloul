@@ -4,15 +4,15 @@
 
 HDFS stores the input and output files in blocks. YARN manages cluster resources and schedules containers. MapReduce runs the map and reduce computation in those containers.
 
-The default TextInputFormat creates logical splits and gives one mapper task each split. Its record reader produces a LongWritable byte offset and a Text line. In this lab Hadoop Streaming sends the line to the Python mapper's standard input. WordCount emits a lowercase token and the integer 1, separated by a tab. The partitioner assigns each key to a reducer, and shuffle and sort transfer, sort, and group the intermediate records. The reducer sums each group's counts and writes its output part file to HDFS. If some values for a key reach a different reducer, both reducers produce partial totals.
+The default TextInputFormat creates logical splits and gives one mapper task each split. Its record reader produces a LongWritable byte offset and a Text line. In this lab Hadoop Streaming sends the line to the Python mapper's standard input. WordCount emits a lowercase token and the integer 1, separated by a tab. The first input line begins with the pairs (hadoop, 1), (makes, 1), and (big, 1). The campus department mapper emits (Computer Science, 1) for event 1 and (Mathematics, 1) for event 2, and skips the course event on row 3. The partitioner assigns each key to a reducer, and shuffle and sort transfer, sort, and group the intermediate records. The reducer sums each group's counts and writes its output part file to HDFS. If some values for a key reach a different reducer, both reducers produce partial totals.
 
-One file can contain several splits. Split size depends on the input format, block size and split configuration, so file count alone is insufficient to predict mapper count. Hadoop expects a fresh output path to avoid colliding with existing results.
+One file can contain several splits. Split size depends on the input format, block size and split configuration, so file count alone is insufficient to predict mapper count. Hadoop checks for a fresh output path at job submission to avoid overwriting existing results. When possible, YARN schedules mapper containers near the input blocks to reduce network reads. The scaled job recorded two data-local map tasks on the single node.
 
 ## Optimization experiments
 
 A combiner can aggregate counts on each mapper before shuffle. Integer addition is associative and commutative, so grouping intermediate counts differently preserves the sum. Hadoop can invoke the combiner zero, one or multiple times. For averages, carry sum and count together and divide after reduction.
 
-One reducer normally writes one part file. Two reducers normally write two part files and distribute keys between them while preserving combined totals. A map-only job writes each mapper's output directly and skips reducer-side grouping. With small inputs, container startup and shuffle overhead can dominate. For the scaled run, compare resource availability, split count and HDFS block size alongside wall time.
+One reducer normally writes one part file. Two reducers normally write two part files and distribute keys between them while preserving combined totals. A map-only job writes each mapper's output directly and skips reducer-side grouping. With small inputs, container startup and shuffle overhead can dominate.
 
 | Run | HDFS input bytes | Mapper tasks | Reducer tasks | Wall time | Observations |
 | --- | ---: | ---: | ---: | ---: | --- |
@@ -29,11 +29,11 @@ The jobs ran on a pseudo-distributed Apache Hadoop 3.4.2 cluster under Ubuntu 24
 
 In experiment A, combining the two reducer part files gives the same three department totals as the one-reducer job. Wall time was 26.03 s with one reducer and 23.65 s with two. In experiment B, the baseline produced 9 map output records and 9 reduce input records. With the combiner, the mapper still emitted 9 records and the reducer received 6. The combiner input and output counters were 9 and 6. Reducer shuffle bytes fell from 159 to 110. In experiment C, the map-only job returned the same late check-ins as the identity-reducer job in 20.07 s versus 21.54 s.
 
-In experiment D, the final counts were Computer Science = 2500, Mathematics = 2500, Physics = 2500. HDFS used a configured block size of 128 MiB, and the scaled job launched 2 mapper tasks. Hadoop Streaming's input-split settings can make more than one split from a file smaller than a block. The measurements reflect one machine and one run per configuration, including startup and shuffle overhead.
+In experiment D, the final counts were Computer Science = 2500, Mathematics = 2500, Physics = 2500. HDFS used a configured block size of 128 MiB, and the scaled job launched 2 mapper tasks. Hadoop Streaming's input-split settings can make more than one split from a file smaller than a block. The single WSL2 NodeManager advertised two vcores and 1,792 MiB of memory to YARN. The timings come from one run per configuration on that machine, so container startup and shuffle overhead limit what the timings say about performance on larger clusters.
 
 ## TP06 and TP07
 
-TP06 ingests events continuously through Kafka. Spark Structured Streaming uses incremental processing, windows and checkpoints to maintain state and recover streaming progress. It suits continuous campus alerts because records can be evaluated soon after they arrive. TP07 uses finite files in HDFS and recomputes a batch through mapper and reducer tasks. It suits nightly historical analysis when the full input is available and results can wait until the batch finishes.
+TP06 ingests events continuously through Kafka. Spark Structured Streaming uses incremental processing, windows and checkpoints to maintain state and recover streaming progress. It suits continuous campus alerts because records can be evaluated soon after they arrive. TP07 reads a finite set of files from HDFS and writes a new batch result. Hadoop can retry failed tasks within the job. Each job starts from its input files, so no streaming checkpoint carries state between batches. For nightly analysis of a large historical dataset, I would choose MapReduce to process the HDFS files in parallel because the results can wait until the batch finishes.
 
 ## Troubleshooting
 

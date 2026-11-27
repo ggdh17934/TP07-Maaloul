@@ -67,7 +67,7 @@ Capture the HDFS directory listing and WordCount text. The shell function below 
 stream() {
   local output="$1"
   shift
-  hadoop jar "$STREAMING_JAR" "$@" -output "$TP/$output" &&
+  time hadoop jar "$STREAMING_JAR" "$@" -output "$TP/$output" &&
     hdfs dfs -cat "$TP/$output/part-*"
 }
 
@@ -97,7 +97,7 @@ stream late-checkins \
   -input "$TP/input/campus_events.csv"
 ```
 
-Capture WordCount, department totals and late check-ins. To retrieve WordCount locally, run `mkdir -p output` followed by `hdfs dfs -get "$TP/wordcount-output" output/`. Run the four experiments below.
+Capture WordCount, department totals and late check-ins. List the WordCount result files with `hdfs dfs -ls "$TP/wordcount-output"`. To retrieve them locally, run `mkdir -p output` followed by `hdfs dfs -get "$TP/wordcount-output" output/`. Run the four experiments below.
 
 ```bash
 department department-counts-r2 input/campus_events.csv -D mapreduce.job.reduces=2
@@ -127,13 +127,13 @@ PY
 hdfs dfs -mkdir -p "$TP/scaled-input"
 hdfs dfs -put -f output/campus_events_large.csv "$TP/scaled-input/"
 hdfs dfs -du -h "$TP/scaled-input"
-time department department-scaled scaled-input/campus_events_large.csv -D mapreduce.job.reduces=1
+department department-scaled scaled-input/campus_events_large.csv -D mapreduce.job.reduces=1
 ```
 
 Capture at least two experiment screenshots. Compare map output and reduce input records using the job counters. Record input size, actual mapper and reducer counts, elapsed time and output.
 
 ```bash
-yarn application -list
+yarn application -list -appStates ALL
 yarn application -status APPLICATION_ID
 hdfs dfs -ls "$TP"
 hdfs dfs -cat "$TP/department-counts/part-*"
